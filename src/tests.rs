@@ -32,12 +32,15 @@ fn config(extra: &[&str]) -> Config {
 fn configuration_and_filters() {
     let c = config(&[
         "--bucket-include",
-        "logs,eu_logs",
+        "logs,eu_logs,fedramp_logs,us_logs",
         "--bucket-exclude",
         "logs",
     ]);
     assert!(c.authorization().unwrap().is_sensitive());
-    assert!(c.accepts("eu_logs") && !c.accepts("logs") && !c.accepts("fedramp_logs"));
+    assert!(c.accepts("eu_logs") && c.accepts("fedramp_logs") && c.accepts("us_logs"));
+    assert!(!c.accepts("logs") && !c.accepts("other"));
+    assert!(!config::valid_bucket("us_ab"));
+    assert!(!config::valid_bucket("us_eu_logs"));
     assert!(
         Config::try_parse_from([
             "test",
@@ -245,6 +248,7 @@ async fn latest_snapshot_per_class_and_bucket_then_expiry() {
             storage("logs", "Standard", end - 1, 4),
             storage("logs", "Standard", end - 2, 88),
             storage("eu_logs", "Standard", end - 3, 0),
+            storage("us_logs", "Standard", end - 4, 8),
             storage("logs", "InfrequentAccess", end - 5, 7),
         ]),
         settings(50),
@@ -259,7 +263,8 @@ async fn latest_snapshot_per_class_and_bucket_then_expiry() {
     for t in [NOW, NOW + 60] {
         c.update(&api, &config(&[]), Storage, t).await.unwrap();
         let text = metrics::render(&c.series);
-        assert_eq!(c.series.len(), 3);
+        assert_eq!(c.series.len(), 4);
+        assert!(text.contains("storage_bytes{bucket=\"us_logs\",storage_class=\"Standard\"} 8"));
         assert!(text.contains("storage_bytes{bucket=\"logs\",storage_class=\"Standard\"} 4"));
         assert!(!text.contains(" 88\n"));
     }
@@ -434,13 +439,13 @@ async fn operations_preserve_status_and_apply_local_filters() {
     server["dimensions"]["actionStatus"] = json!("internalError");
     server["dimensions"]["responseStatusCode"] = json!(503);
     let mut excluded = operation("HeadBucket", 7);
-    excluded["dimensions"]["bucketName"] = json!("logs");
+    excluded["dimensions"]["bucketName"] = json!("us_logs");
     let (api, _) = mock(vec![settings(10), rows(vec![denied, server, excluded])]).await;
     let mut collector = Collector::default();
     collector
         .update(
             &api,
-            &config(&["--bucket-exclude", "logs"]),
+            &config(&["--bucket-include", "eu_logs"]),
             Operations,
             NOW,
         )
