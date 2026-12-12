@@ -1,0 +1,73 @@
+groups:
+  - name: cloudflare-r2
+    rules:
+      - alert: R2ExporterUnavailable
+        expr: up{job="cloudflare-r2-exporter"} == 0 or absent(up{job="cloudflare-r2-exporter"})
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: R2 exporter target is missing or unreachable
+          description: Check service discovery, readiness and network access to the metrics endpoint.
+      - alert: R2CollectionFailing
+        expr: cloudflare_r2_collection_success{job="cloudflare-r2-exporter"} == 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: 'R2 {{ $labels.dataset }} collection is failing on {{ $labels.instance }}'
+          description: Inspect exporter logs, token scope, dataset limits and rate limits.
+      - alert: R2AnalyticsStale
+        expr: time() - cloudflare_r2_window_end_timestamp_seconds{job="cloudflare-r2-exporter"} > 1200
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: 'R2 {{ $labels.dataset }} collection is behind on {{ $labels.instance }}'
+          description: Check configured delay, host clock, retries and skipped windows.
+      - alert: R2PersistentRateLimiting
+        expr: increase(cloudflare_r2_rate_limits_total{job="cloudflare-r2-exporter"}[30m]) >= 3
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Cloudflare is repeatedly limiting {{ $labels.dataset }} on {{ $labels.instance }}'
+          description: Check shared API budgets, replica count and collection frequency.
+      - alert: R2WindowsSkipped
+        expr: increase(cloudflare_r2_skipped_windows_total{job="cloudflare-r2-exporter"}[30m]) > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Gaps in R2 {{ $labels.dataset }} on {{ $labels.instance }}'
+          description: Treat usage reports covering this period as incomplete.
+      - alert: R2ServerErrors
+        expr: |
+          sum by (job, instance, bucket) (rate(cloudflare_r2_operations_total{job="cloudflare-r2-exporter",status_code=~"5.."}[15m]))
+          / sum by (job, instance, bucket) (rate(cloudflare_r2_operations_total{job="cloudflare-r2-exporter"}[15m])) > 0.02
+          and sum by (job, instance, bucket) (rate(cloudflare_r2_operations_total{job="cloudflare-r2-exporter"}[15m])) > 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Elevated R2 HTTP 5xx fraction for {{ $labels.bucket }}'
+          description: Compare response codes by operation and check Cloudflare service health.
+      - alert: R2StorageGrowth
+        expr: |
+          sum by (job, instance, bucket) (cloudflare_r2_storage_bytes{job="cloudflare-r2-exporter"})
+          - sum by (job, instance, bucket) (cloudflare_r2_storage_bytes{job="cloudflare-r2-exporter"} offset 1d) > 100e9
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          summary: 'R2 payload grew by over 100 GB in a day for {{ $labels.bucket }}'
+          description: Check upload jobs and lifecycle settings. Tune the threshold for this workload.
+      - alert: R2HighOperationVolume
+        expr: sum by (job, instance, bucket) (rate(cloudflare_r2_operations_total{job="cloudflare-r2-exporter"}[30m])) > 1000
+        for: 30m
+        labels: {severity: info}
+        annotations:
+          summary: 'Sustained high operation rate for {{ $labels.bucket }}'
+          description: Check for unintended traffic, request loops and expected peak load.
+      - alert: R2PendingMultipartBacklog
+        expr: |
+          cloudflare_r2_pending_multipart_uploads{job="cloudflare-r2-exporter"} > 0
+          and time() - cloudflare_r2_storage_snapshot_timestamp_seconds{job="cloudflare-r2-exporter"} < 7200
+        for: 24h
+        labels: {severity: info}
+        annotations:
+          summary: 'Persistent pending multipart backlog for {{ $labels.bucket }}'
+          description: A nonempty backlog is not proof of an individual stuck upload. Check lifecycle cleanup.
