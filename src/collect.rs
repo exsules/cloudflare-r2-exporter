@@ -134,6 +134,7 @@ pub enum Key {
     Operation {
         bucket: String,
         operation: String,
+        storage_class: String,
         class: &'static str,
         status: &'static str,
         code: u16,
@@ -182,6 +183,22 @@ struct Window {
     classes: bool,
 }
 impl Window {
+    fn storage_class(&self, value: Option<String>) -> Result<String> {
+        if !self.classes {
+            return Ok("unavailable".into());
+        }
+        let class = value.unwrap_or_default();
+        ensure!(
+            !class.is_empty()
+                && class.len() <= 40
+                && class
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b' ')),
+            "invalid storage class"
+        );
+        Ok(class)
+    }
+
     fn add(&self, series: &mut Series, config: &Config, value: Value) -> Result<()> {
         let bucket = value
             .pointer("/dimensions/bucketName")
@@ -204,20 +221,7 @@ impl Window {
                     (self.start..self.end).contains(&time.as_second()),
                     "snapshot outside requested window"
                 );
-                let class =
-                    if self.classes {
-                        let class = d.storage_class.unwrap_or_default();
-                        ensure!(
-                            !class.is_empty()
-                                && class.len() <= 40
-                                && class.bytes().all(|b| b.is_ascii_alphanumeric()
-                                    || matches!(b, b'_' | b'-' | b' ')),
-                            "invalid storage class"
-                        );
-                        class
-                    } else {
-                        "unavailable".into()
-                    };
+                let class = self.storage_class(d.storage_class)?;
                 (Key::Storage(d.bucket_name, class), Sample::Gauge(time, s))
             }
             Dataset::Operations => {
@@ -238,6 +242,7 @@ impl Window {
                 (
                     Key::Operation {
                         bucket: d.bucket_name,
+                        storage_class: self.storage_class(d.storage_class)?,
                         operation,
                         class,
                         status,
@@ -336,17 +341,19 @@ impl Collector {
             return Ok(());
         }
         let settings = api.settings(dataset, &mut self.stats.requests).await?;
-        if dataset == Dataset::Storage {
+        if dataset != Dataset::Bandwidth {
             ensure!(
                 *self.classes.get_or_insert(settings.classes()) == settings.classes(),
-                "storage schema changed; restart exporter"
+                "storage class availability changed; restart exporter"
             );
         }
         for _ in 0..3 {
             let Some((mut start, end)) = self.plan(cutoff, step) else {
                 break;
             };
-            if dataset == Dataset::Storage && self.stats.through.is_none() {
+            // Snapshots can appear long after their timestamp. Re-read the gauge
+            // horizon, never the counter windows, so late rows can replace older ones.
+            if dataset == Dataset::Storage {
                 start = (end - STORAGE_TTL)
                     .max(now - settings.not_older_than + 1)
                     .min(start);

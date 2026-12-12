@@ -52,6 +52,7 @@ pub fn render(series: &Series) -> String {
             "bucket",
             "operation",
             "operation_class",
+            "storage_class",
             "status",
             "status_code",
         ],
@@ -86,6 +87,7 @@ pub fn render(series: &Series) -> String {
                 Key::Operation {
                     bucket,
                     operation,
+                    storage_class,
                     class,
                     status,
                     code,
@@ -97,6 +99,7 @@ pub fn render(series: &Series) -> String {
                         bucket.as_str(),
                         operation,
                         class,
+                        storage_class,
                         status,
                         &code.to_string(),
                     ])

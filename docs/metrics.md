@@ -4,7 +4,7 @@ All rows below use prefix `cloudflare_r2_`. `job` and `instance` come from Prome
 
 ## Bucket analytics
 
-`bucket` is the exact Cloudflare analytics ID, including any jurisdiction prefix. An empty bucket denotes an operation without a bucket when Cloudflare returns an empty string. `storage_class` preserves the API string or `unavailable` if the dimension isn't advertised. No other dataset is assigned a storage class.
+`bucket` is the exact Cloudflare analytics ID, including any jurisdiction prefix. An empty bucket denotes an operation without a bucket when Cloudflare returns an empty string. `storage_class` preserves the API string or `unavailable` if the dimension isn't advertised. Storage and operations negotiate this dimension independently. Bandwidth has no storage class.
 
 | Suffix | Type | Labels | Meaning |
 |---|---|---|---|
@@ -13,7 +13,7 @@ All rows below use prefix `cloudflare_r2_`. `job` and `instance` come from Prome
 | `objects` | gauge | bucket, storage_class | Latest object count |
 | `pending_multipart_uploads` | gauge | bucket, storage_class | Pending count, not upload ages |
 | `storage_snapshot_timestamp_seconds` | gauge | bucket, storage_class | Unix seconds of the retained observation |
-| `operations_total` | counter | bucket, operation, operation_class, status, status_code | Sum of reported requests |
+| `operations_total` | counter | bucket, operation, operation_class, status, status_code, storage_class | Sum of reported requests |
 | `upload_bytes_total` | counter | bucket | Uploaded bytes in transfers ≥100 KiB |
 | `download_bytes_total` | counter | bucket | Downloaded bytes in transfers ≥100 KiB |
 

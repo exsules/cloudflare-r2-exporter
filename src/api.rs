@@ -280,6 +280,9 @@ impl Client {
             Dataset::Storage => {
                 "dimensions { bucketName datetime } max { payloadSize metadataSize objectCount uploadCount }"
             }
+            Dataset::Operations if settings.classes() => {
+                "dimensions { bucketName actionType actionStatus responseStatusCode storageClass } sum { requests }"
+            }
             Dataset::Operations => {
                 "dimensions { bucketName actionType actionStatus responseStatusCode } sum { requests }"
             }

@@ -91,9 +91,9 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(cloudflare_r2_storage_bytes{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}, storage_class)",
+        "definition": "label_values({__name__=~\"cloudflare_r2_(storage_bytes|operations_total)\",job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}, storage_class)",
         "query": {
-          "query": "label_values(cloudflare_r2_storage_bytes{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}, storage_class)",
+          "query": "label_values({__name__=~\"cloudflare_r2_(storage_bytes|operations_total)\",job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}, storage_class)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,
@@ -385,7 +385,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "Operations",
           "instant": true,
           "range": false,
@@ -455,7 +455,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",status_code=~\"[45]..\"}[$window])) / (sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}[$window])) > 0) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\",status_code=~\"[45]..\"}[$window])) / (sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\"}[$window])) > 0) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "Errors",
           "instant": true,
           "range": false,
@@ -1156,7 +1156,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum by (operation) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum by (operation) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "{{operation}}",
           "instant": false,
           "range": true,
@@ -1225,7 +1225,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum by (bucket) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum by (bucket) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "{{bucket}}",
           "instant": false,
           "range": true,
@@ -1294,7 +1294,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum by (operation_class) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum by (operation_class) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "{{operation_class}}",
           "instant": false,
           "range": true,
@@ -1363,7 +1363,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum by (status_code) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum by (status_code) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "{{status_code}}",
           "instant": false,
           "range": true,
@@ -1432,7 +1432,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",status_code=~\"4..\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\",status_code=~\"4..\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "4xx",
           "instant": false,
           "range": true,
@@ -1444,7 +1444,7 @@
             "uid": "${datasource}"
           },
           "refId": "B",
-          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",status_code=~\"5..\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\",status_code=~\"5..\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "5xx",
           "instant": false,
           "range": true,
@@ -1513,7 +1513,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum by (status) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum by (status) (rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "{{status}}",
           "instant": false,
           "range": true,
@@ -1582,7 +1582,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",operation=\"GetObject\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\",operation=\"GetObject\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "GetObject",
           "instant": false,
           "range": true,
@@ -1594,7 +1594,7 @@
             "uid": "${datasource}"
           },
           "refId": "B",
-          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",operation=\"PutObject\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
+          "expr": "sum(rate(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",bucket=~\"${bucket:regex}\",storage_class=~\"${storage_class:regex}\",operation=\"PutObject\"}[$window])) and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1)",
           "legendFormat": "PutObject",
           "instant": false,
           "range": true,
@@ -1884,7 +1884,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Storage:** current payload held for 30 days. **Requests:** last 24h successful A/B pace × 30, all Standard. One account allowance. Ignores dashboard bucket/class filters, not exporter filters. Missing data, gaps, minimum duration, retrieval and billable failures can materially change costs. Check your tariff and the [pricing guide](https://developers.cloudflare.com/r2/pricing/)."
+        "content": "**Storage:** current payload held for 30 days. **Requests:** last 24h successful A/B pace × 30, by reported storage class. Standard allowances apply once per account. Unknown classes excluded. Ignores dashboard bucket/class filters, not exporter filters. Missing data, gaps, minimum duration, retrieval and billable failures can materially change costs. Check your tariff and the [pricing guide](https://developers.cloudflare.com/r2/pricing/)."
       }
     },
     {
@@ -2065,19 +2065,19 @@
     },
     {
       "type": "stat",
-      "title": "Class A · 30-day pace",
+      "title": "Class A · Standard · 30-day pace",
       "id": 35,
       "gridPos": {
         "x": 0,
         "y": 76,
-        "w": 12,
+        "w": 8,
         "h": 4
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Hypothetical Standard-only 30 days at the last 24h observed pace. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
+      "description": "30 days at the last 24h successful request pace for the reported storage class. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
@@ -2108,7 +2108,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "clamp_min(ceil(sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"A\",status=\"success\"}[24h])) * 30 / 1e6) - 1, 0) * 4.5 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
+          "expr": "clamp_min(ceil(sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"A\",status=\"success\",storage_class=\"Standard\"}[24h])) * 30 / 1e6) - 1, 0) * 4.5 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
           "legendFormat": "A",
           "instant": true,
           "range": false,
@@ -2118,19 +2118,19 @@
     },
     {
       "type": "stat",
-      "title": "Class A · pace / allowance",
+      "title": "Class A · Standard · pace / allowance",
       "id": 36,
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 76,
-        "w": 12,
+        "w": 8,
         "h": 4
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Hypothetical Standard-only 30 days at the last 24h observed pace. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
+      "description": "30 days at the last 24h successful request pace for the reported storage class. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
@@ -2178,7 +2178,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"A\",status=\"success\"}[24h])) * 30 / 1e6 / 1 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
+          "expr": "sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"A\",status=\"success\",storage_class=\"Standard\"}[24h])) * 30 / 1e6 / 1 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
           "legendFormat": "A",
           "instant": true,
           "range": false,
@@ -2188,19 +2188,72 @@
     },
     {
       "type": "stat",
-      "title": "Class B · 30-day pace",
-      "id": 37,
+      "title": "Class A · IA · 30-day pace",
+      "id": 48,
       "gridPos": {
-        "x": 0,
-        "y": 80,
-        "w": 12,
+        "x": 16,
+        "y": 76,
+        "w": 8,
         "h": 4
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Hypothetical Standard-only 30 days at the last 24h observed pace. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
+      "description": "30 days at the last 24h successful request pace for the reported storage class. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "ceil(sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"A\",status=\"success\",storage_class=\"InfrequentAccess\"}[24h])) * 30 / 1e6) * 9 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
+          "legendFormat": "A",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Class B · Standard · 30-day pace",
+      "id": 37,
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "30 days at the last 24h successful request pace for the reported storage class. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
@@ -2231,7 +2284,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "clamp_min(ceil(sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"B\",status=\"success\"}[24h])) * 30 / 1e6) - 10, 0) * 0.36 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
+          "expr": "clamp_min(ceil(sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"B\",status=\"success\",storage_class=\"Standard\"}[24h])) * 30 / 1e6) - 10, 0) * 0.36 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
           "legendFormat": "B",
           "instant": true,
           "range": false,
@@ -2241,19 +2294,19 @@
     },
     {
       "type": "stat",
-      "title": "Class B · pace / allowance",
+      "title": "Class B · Standard · pace / allowance",
       "id": 38,
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 80,
-        "w": 12,
+        "w": 8,
         "h": 4
       },
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Hypothetical Standard-only 30 days at the last 24h observed pace. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
+      "description": "30 days at the last 24h successful request pace for the reported storage class. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
@@ -2301,7 +2354,60 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"B\",status=\"success\"}[24h])) * 30 / 1e6 / 10 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
+          "expr": "sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"B\",status=\"success\",storage_class=\"Standard\"}[24h])) * 30 / 1e6 / 10 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
+          "legendFormat": "B",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Class B · IA · 30-day pace",
+      "id": 49,
+      "gridPos": {
+        "x": 16,
+        "y": 80,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "30 days at the last 24h successful request pace for the reported storage class. Requires a day of history; checks cannot detect all gaps or billing exclusions.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "ceil(sum(increase(cloudflare_r2_operations_total{job=\"$job\",instance=\"$instance\",operation_class=\"B\",status=\"success\",storage_class=\"InfrequentAccess\"}[24h])) * 30 / 1e6) * 0.9 and on() (cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} == 1) and on() (min_over_time(cloudflare_r2_collection_success{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 1) and on() (cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"} offset 24h > 0) and on() (increase(cloudflare_r2_skipped_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0) and on() (resets(cloudflare_r2_collected_windows_total{job=\"$job\",instance=\"$instance\",dataset=\"operations\"}[24h]) == 0)",
           "legendFormat": "B",
           "instant": true,
           "range": false,
