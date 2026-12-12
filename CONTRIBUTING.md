@@ -11,6 +11,7 @@ cargo test --locked
 cargo deny --locked check
 promtool check config examples/prometheus.yaml
 python3 scripts/check-observability.py
+python3 scripts/test-release.py
 actionlint
 docker build -t r2:test .
 docker run --rm --read-only --network=none --cap-drop=ALL r2:test --version
