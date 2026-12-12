@@ -1,0 +1,22 @@
+{{- if .Values.prometheusRule.enabled }}
+{{- $rules := required "missing alert rules" (.Files.Get "files/alerts.yaml") | fromYaml }}
+{{- $selector := printf `job="cloudflare-r2-exporter",namespace="%s",r2_exporter="%s"` .Release.Namespace .Release.Name }}
+{{- range $group := $rules.groups }}
+  {{- range $rule := $group.rules }}
+    {{- $override := get $.Values.prometheusRule.overrides $rule.alert | default dict }}
+    {{- $_ := set $rule "expr" (default $rule.expr $override.expr | replace `job="cloudflare-r2-exporter"` $selector) }}
+    {{- $_ := set $rule "for" (default $rule.for $override.for) }}
+  {{- end }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "r2.labels" . | nindent 4 }}
+    {{- with .Values.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- toYaml $rules | nindent 2 }}
+{{- end }}

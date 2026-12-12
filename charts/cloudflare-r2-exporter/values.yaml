@@ -1,0 +1,50 @@
+accountId: ""
+existingSecret:
+  name: cloudflare-r2-exporter
+  key: api-token
+image:
+  repository: ghcr.io/exsules/cloudflare-r2-exporter
+  tag: "" # Defaults to appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+replicaCount: 1
+args: []
+env: []
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 256Mi
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+service:
+  port: 10492
+serviceMonitor:
+  enabled: false
+  labels: {}
+  interval: 30s
+  scrapeTimeout: 10s
+prometheusRule:
+  enabled: false
+  labels: {}
+  overrides: {}
+dashboard:
+  enabled: false
+  labels:
+    grafana_dashboard: "1"

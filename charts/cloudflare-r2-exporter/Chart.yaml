@@ -1,0 +1,9 @@
+apiVersion: v2
+name: cloudflare-r2-exporter
+description: Standalone Prometheus exporter for Cloudflare R2 GraphQL Analytics
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/exsules/cloudflare-r2-exporter
+sources:
+  - https://github.com/exsules/cloudflare-r2-exporter

@@ -1,0 +1,15 @@
+services:
+  exporter:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:?set your account ID}
+      CLOUDFLARE_API_TOKEN_FILE: /run/secrets/cloudflare
+    secrets: [cloudflare]
+    ports: ['127.0.0.1:10492:10492']
+secrets:
+  cloudflare:
+    file: ${CLOUDFLARE_API_TOKEN_FILE:?set path to a token file readable by UID 65532}
