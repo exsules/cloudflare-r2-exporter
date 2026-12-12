@@ -170,7 +170,7 @@ pub fn expose(snapshots: [Snapshot; 3]) -> String {
     let skipped = counter(
         &r,
         "skipped_windows",
-        "Unprocessed windows dropped beyond the catch-up bound.",
+        "Unprocessed windows dropped beyond the catch-up or dataset retention limit.",
         labels,
     );
     let requests = counter(
