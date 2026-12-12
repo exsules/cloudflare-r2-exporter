@@ -1,6 +1,6 @@
 # Release runbook
 
-No push or pull request publishes a release. `version.yml` runs **release-plz release-pr** on main in `git_only` mode. It uses Conventional Commits and `vX.Y.Z` tags to propose a Cargo version, lockfile and changelog without crates.io. The first release starts at the manifest version. We use a separate manually dispatched distribution workflow instead of automatic release-plz publication to put approval between verification and GHCR/GitHub writes. It packages the chart with both version and appVersion set from Cargo, irrespective of the development chart defaults.
+No push or pull request publishes a release. `version.yaml` runs **release-plz release-pr** on main in `git_only` mode. It uses Conventional Commits and `vX.Y.Z` tags to propose a Cargo version, lockfile and changelog without crates.io. The first release starts at the manifest version. We use a separate manually dispatched distribution workflow instead of automatic release-plz publication to put approval between verification and GHCR/GitHub writes. It packages the chart with both version and appVersion set from Cargo, irrespective of the development chart defaults.
 
 ## Repository setup
 
@@ -24,6 +24,6 @@ In a clean download directory, substitute the published version. Download all as
 gh release download v0.1.0 --repo exsules/cloudflare-r2-exporter
 sha256sum --check SHA256SUMS
 docker buildx imagetools inspect ghcr.io/exsules/cloudflare-r2-exporter:0.1.0
-cosign verify --certificate-identity https://github.com/exsules/cloudflare-r2-exporter/.github/workflows/release.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com ghcr.io/exsules/cloudflare-r2-exporter:0.1.0
+cosign verify --certificate-identity https://github.com/exsules/cloudflare-r2-exporter/.github/workflows/release.yaml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com ghcr.io/exsules/cloudflare-r2-exporter:0.1.0
 helm show chart oci://ghcr.io/exsules/charts/cloudflare-r2-exporter --version 0.1.0
 ```
