@@ -7,7 +7,7 @@ Cloudflare returns historical windows, not lifetime counters. Re-querying the la
 | Area | Metrics |
 |---|---|
 | Storage | Payload and metadata bytes, objects, pending multipart uploads, observation time by bucket and available storage class |
-| Operations | Requests by action, Cloudflare status, HTTP status code and documented A/B/free/unknown classification |
+| Operations | Requests by action, available storage class, Cloudflare status, HTTP status code and documented A/B/free/unknown classification |
 | Bandwidth | Reported upload and download bytes per bucket; transfers under 100 KiB excluded |
 | Health | Collection success, lag, failures, skipped windows, request counts, throttling, build and Linux process metrics |
 
@@ -69,7 +69,7 @@ After publication the chart is also available at `oci://ghcr.io/exsules/charts/c
 
 Add [this scrape job](examples/prometheus.yaml) to Prometheus, adjusting the target for its network. A 30-second scrape interval is fine: it never changes the Cloudflare query rate. Load [example alerts](charts/cloudflare-r2-exporter/files/alerts.yaml) with `rule_files` or use the Operator integration. Match the job name and tune thresholds to your interval, delay and expected traffic.
 
-In Grafana choose **Dashboards → New → Import**, upload [cloudflare-r2.json](charts/cloudflare-r2-exporter/files/cloudflare-r2.json), then select the Prometheus datasource, job and instance. Use a rate window several times the collection interval. Storage class affects storage panels, not requests. Cost scenarios intentionally ignore dashboard bucket/class selections. Check **Exporter health** first: flat counters can mean stale data. No data is not zero.
+In Grafana choose **Dashboards → New → Import**, upload [cloudflare-r2.json](charts/cloudflare-r2-exporter/files/cloudflare-r2.json), then select the Prometheus datasource, job and instance. Use a rate window several times the collection interval. Storage class filters storage and operations, not bandwidth. Cost scenarios intentionally ignore dashboard bucket/class selections. Check **Exporter health** first: flat counters can mean stale data. No data is not zero.
 
 ## Configuration
 
@@ -102,6 +102,6 @@ HTTP is unauthenticated. Restrict network access. Use `/healthz`, never analytic
 
 ## Limits and accuracy
 
-Cloudflare may sample and delay analytics; a successful window need not be complete. Only observed data is exported. Full pages split by time or fail visibly. Recovery is bounded to 12 intervals with at most three committed per cycle. Counters start with one completed interval and reset on process restart or series expiry. No downtime backfill, durable deduplication or exactly-once billing ledger. Storage starts with a six-hour lookback. Missing class support is labeled `unavailable`, not Standard. The dashboard models **scenarios**, not invoices or calendar month-to-date costs.
+Cloudflare may sample and delay analytics; a successful window need not be complete. Only observed data is exported. Full pages split by time or fail visibly. Recovery is bounded to 12 intervals with at most three committed per cycle. Counters start with one completed interval and reset on process restart or series expiry. No downtime backfill, durable deduplication or exactly-once billing ledger. Storage rechecks up to six hours of snapshots each cycle to pick up late observations. Missing class support is labeled `unavailable`, not Standard. The dashboard models **scenarios**, not invoices or calendar month-to-date costs.
 
 See [architecture and research](docs/architecture.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md), [release procedure](docs/releasing.md) and [Apache-2.0 license](LICENSE). Independent project, not affiliated with Cloudflare.

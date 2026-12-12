@@ -87,7 +87,7 @@ fn rows(values: Vec<Value>) -> Value {
 fn operation(name: &str, n: u64) -> Value {
     json!({
         "dimensions":{
-            "bucketName":"eu_logs", "actionType":name,
+            "bucketName":"eu_logs", "actionType":name, "storageClass":"Standard",
             "actionStatus":"success", "responseStatusCode":200
         },
         "sum":{"requests":n}
@@ -447,7 +447,78 @@ async fn operations_preserve_status_and_apply_local_filters() {
         .await
         .unwrap();
     let text = metrics::render(&collector.series);
-    assert!(text.contains("status=\"userError\",status_code=\"403\"} 5"));
-    assert!(text.contains("status=\"internalError\",status_code=\"503\"} 3"));
+    assert!(
+        text.contains("status=\"userError\",status_code=\"403\",storage_class=\"Standard\"} 5")
+    );
+    assert!(
+        text.contains("status=\"internalError\",status_code=\"503\",storage_class=\"Standard\"} 3")
+    );
     assert!(!text.contains("HeadBucket"));
+}
+
+#[tokio::test]
+async fn operations_use_storage_class_only_when_advertised() {
+    let standard = operation("GetObject", 3);
+    let mut infrequent = operation("GetObject", 4);
+    infrequent["dimensions"]["storageClass"] = json!("InfrequentAccess");
+    let mut unknown = operation("GetObject", 7);
+    unknown["dimensions"]
+        .as_object_mut()
+        .unwrap()
+        .remove("storageClass");
+    let mut no_classes = settings(10);
+    no_classes["data"]["viewer"]["accounts"][0]["settings"]["node"]["availableFields"] = json!([]);
+    let (api, calls) = mock(vec![
+        settings(10),
+        rows(vec![standard, infrequent]),
+        settings(10),
+        rows(vec![unknown.clone()]),
+        no_classes,
+        rows(vec![unknown]),
+    ])
+    .await;
+    let cfg = config(&[]);
+    let mut collector = Collector::default();
+    collector.update(&api, &cfg, Operations, NOW).await.unwrap();
+    let text = metrics::render(&collector.series);
+    assert!(text.contains("storage_class=\"Standard\"} 3"));
+    assert!(text.contains("storage_class=\"InfrequentAccess\"} 4"));
+    assert!(
+        collector
+            .update(&api, &cfg, Operations, NOW + 60)
+            .await
+            .is_err()
+    );
+    assert_eq!(collector.stats.through, Some(NOW - 300));
+    let mut other = Collector::default();
+    other.update(&api, &cfg, Operations, NOW).await.unwrap();
+    assert!(metrics::render(&other.series).contains("storage_class=\"unavailable\"} 7"));
+    let calls = calls.lock().unwrap();
+    assert!(calls[1]["query"].as_str().unwrap().contains("storageClass"));
+    assert!(!calls[5]["query"].as_str().unwrap().contains("storageClass"));
+}
+
+#[tokio::test]
+async fn storage_recovers_late_and_corrected_snapshots_without_regression() {
+    let early = NOW - 3600;
+    let late = NOW - 46 * 60;
+    let mut replies = Vec::new();
+    for (timestamp, payload) in [(early, 100), (late, 50), (late, 40), (early, 100)] {
+        replies.push(settings(10));
+        replies.push(rows(vec![storage("logs", "Standard", timestamp, payload)]));
+    }
+    let (api, calls) = mock(replies).await;
+    let cfg = config(&[]);
+    let mut c = Collector::default();
+    for (i, expected) in [100, 50, 40, 40].into_iter().enumerate() {
+        c.update(&api, &cfg, Storage, NOW + i as i64 * 60)
+            .await
+            .unwrap();
+        assert!(metrics::render(&c.series).contains(&format!(
+            "storage_bytes{{bucket=\"logs\",storage_class=\"Standard\"}} {expected}\n"
+        )));
+    }
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls[3]["variables"]["start"], "2027-01-15T01:56:00Z");
+    assert_eq!(calls[3]["variables"]["end"], "2027-01-15T07:56:00Z");
 }

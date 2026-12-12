@@ -53,11 +53,15 @@ inputs = [
     ('collection_success{dataset="operations"', '1'),
     ('collected_windows_total{dataset="operations"', '1+60'),
     ('skipped_windows_total{dataset="operations"', '0'),
-    ('operations_total{operation_class="A",status="success"', '0+2000'),
-    ('operations_total{operation_class="B",status="success"', '0+1000'),
+    ('operations_total{operation_class="A",status="success",storage_class="Standard"', '0+2000'),
+    ('operations_total{operation_class="B",status="success",storage_class="Standard"', '0+1000'),
+    ('operations_total{operation_class="A",status="success",storage_class="InfrequentAccess"', '0+1000'),
+    ('operations_total{operation_class="B",status="success",storage_class="InfrequentAccess"', '0+2000'),
+    ('operations_total{operation_class="B",status="success",storage_class="unavailable"', '0+50000'),
 ]
 expected = {'Standard · flat month': 0.015, 'Infrequent Access · flat month': 0.02,
-            'Class A · 30-day pace': 4.5, 'Class B · 30-day pace': 0}
+            'Class A · Standard · 30-day pace': 4.5, 'Class B · Standard · 30-day pace': 0,
+            'Class A · IA · 30-day pace': 9, 'Class B · IA · 30-day pace': 1.8}
 tests = {'evaluation_interval': '1h', 'tests': [{
     'interval': '1h',
     'input_series': [{'series': 'cloudflare_r2_' + key + ',' + labels + '}',
@@ -66,7 +70,7 @@ tests = {'evaluation_interval': '1h', 'tests': [{
                           'exp_samples': [{'labels': '{}', 'value': value}]} for title, value in expected.items()]
 }]}
 tests['tests'][0]['promql_expr_test'].append({
-    'expr': queries['Class A · 30-day pace', 'A'], 'eval_time': '12h', 'exp_samples': []
+    'expr': queries['Class A · Standard · 30-day pace', 'A'], 'eval_time': '12h', 'exp_samples': []
 })
 with tempfile.TemporaryDirectory() as work:
     path = Path(work) / 'rules.yaml'
