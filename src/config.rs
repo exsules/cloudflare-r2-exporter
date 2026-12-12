@@ -97,6 +97,7 @@ pub fn valid_bucket(s: &str) -> bool {
     let name = s
         .strip_prefix("eu_")
         .or_else(|| s.strip_prefix("fedramp_"))
+        .or_else(|| s.strip_prefix("us_"))
         .unwrap_or(s);
     (3..=63).contains(&name.len())
         && !name.starts_with('-')

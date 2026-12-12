@@ -89,7 +89,7 @@ CLI takes precedence over the corresponding environment variable. Provide exactl
 | `--log-level` | `R2_EXPORTER_LOG_LEVEL` | `info`; trace/debug/info/warn/error |
 | `--log-format` | `R2_EXPORTER_LOG_FORMAT` | `text` or `json` |
 
-Use the jurisdiction-prefixed analytics ID in filters (`logs,eu_logs,fedramp_logs`). The three names are distinct. Filters don't reduce API access. `10492` was unlisted in the [Prometheus port registry](https://github.com/prometheus/prometheus/wiki/Default-port-allocations) at review; it is not reserved.
+Use the jurisdiction-prefixed analytics ID in filters (`logs,eu_logs,fedramp_logs,us_logs`). The four names are distinct. Filters don't reduce API access. `10492` was unlisted in the [Prometheus port registry](https://github.com/prometheus/prometheus/wiki/Default-port-allocations) at review; it is not reserved.
 
 | HTTP GET | Behavior |
 |---|---|
