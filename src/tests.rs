@@ -1,0 +1,370 @@
+use crate::{
+    api::Client,
+    collect::{Collector, Dataset::*},
+    *,
+};
+use axum::{Json, http::HeaderMap, routing::post};
+use serde_json::{Value, json};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+fn config(extra: &[&str]) -> Config {
+    Config::try_parse_from(
+        [
+            "test",
+            "--account-id",
+            "0123456789abcdef0123456789abcdef",
+            "--api-token",
+            "test-only",
+            "--request-timeout",
+            "1",
+        ]
+        .into_iter()
+        .chain(extra.iter().copied()),
+    )
+    .unwrap()
+}
+
+#[test]
+fn configuration_and_filters() {
+    let c = config(&[
+        "--bucket-include",
+        "logs,eu_logs",
+        "--bucket-exclude",
+        "logs",
+    ]);
+    assert!(c.authorization().unwrap().is_sensitive());
+    assert!(c.accepts("eu_logs") && !c.accepts("logs") && !c.accepts("fedramp_logs"));
+    assert!(
+        Config::try_parse_from([
+            "test",
+            "--account-id",
+            "a",
+            "--api-token",
+            "x",
+            "--api-token-file",
+            "y"
+        ])
+        .is_err()
+    );
+    assert!(
+        Config::try_parse_from([
+            "test",
+            "--account-id",
+            "a",
+            "--api-token",
+            "x",
+            "--collect-interval",
+            "0"
+        ])
+        .is_err()
+    );
+    assert!(
+        config(&["--bucket-include", "bad/label"])
+            .authorization()
+            .is_err()
+    );
+    let mut c = config(&[]);
+    c.account_id.clear();
+    assert!(c.authorization().is_err());
+}
+
+fn response(account: Value) -> Value {
+    json!({"data":{"viewer":{"accounts":[account]}},"errors":null})
+}
+fn settings(limit: usize) -> Value {
+    response(
+        json!({"settings":{"node":{"enabled":true,"maxDuration":86400,"notOlderThan":2678400,"maxPageSize":limit,"availableFields":["dimensions_storageClass"]}}}),
+    )
+}
+fn rows(values: Vec<Value>) -> Value {
+    response(json!({"rows":values}))
+}
+fn operation(name: &str, n: u64) -> Value {
+    json!({"dimensions":{"bucketName":"eu_logs","actionType":name,"actionStatus":"success","responseStatusCode":200},"sum":{"requests":n}})
+}
+fn bandwidth(n: u64) -> Value {
+    json!({"dimensions":{"bucketName":"logs"},"sum":{"bytesUpload":n,"bytesDownload":0}})
+}
+fn storage(bucket: &str, class: &str, t: i64, n: u64) -> Value {
+    json!({"dimensions":{"bucketName":bucket,"datetime":chrono::DateTime::from_timestamp(t,0).unwrap(),"storageClass":class},"max":{"payloadSize":n,"metadataSize":1,"objectCount":2,"uploadCount":0}})
+}
+
+type Calls = Arc<Mutex<Vec<Value>>>;
+async fn serve(app: Router) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+async fn mock(responses: Vec<Value>) -> (Client, Calls) {
+    let queue = Arc::new(Mutex::new(VecDeque::from(responses)));
+    let calls = Calls::default();
+    let log = calls.clone();
+    let app = Router::new().route(
+        "/",
+        post(move |headers: HeaderMap, Json(body): Json<Value>| {
+            assert_eq!(headers["authorization"], "Bearer test-only");
+            log.lock().unwrap().push(body);
+            let reply = queue
+                .lock()
+                .unwrap()
+                .pop_front()
+                .expect("unexpected request");
+            async move {
+                if reply == "timeout" {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+                let code = reply.as_u64().unwrap_or(200) as u16;
+                let mut headers = HeaderMap::new();
+                if code == 429 {
+                    headers.insert(header::RETRY_AFTER, "30".parse().unwrap());
+                }
+                (StatusCode::from_u16(code).unwrap(), headers, Json(reply))
+            }
+        }),
+    );
+    let mut api = Client::new(&config(&[])).unwrap();
+    api.endpoint = serve(app).await;
+    (api, calls)
+}
+const NOW: i64 = 1_800_000_000;
+
+#[tokio::test]
+async fn delayed_aligned_windows_recover_without_replay() {
+    let (api,calls)=mock(vec![settings(10),rows(vec![operation("PutObject",7)]),settings(10),json!({"data":{"viewer":{"accounts":[{"rows":[operation("PutObject",999)]}]}},"errors":[{"message":"partial"}]}),settings(10),rows(vec![operation("PutObject",2)]),rows(vec![operation("GetObject",4),operation("DeleteObject",5),operation("arbitrary",1)])]).await;
+    let mut c = Collector::default();
+    let cfg = config(&[]);
+    for t in [NOW + 17, NOW + 25, NOW - 60] {
+        c.update(&api, &cfg, Operations, t).await.unwrap();
+    }
+    assert_eq!(c.stats.through, Some(NOW - 300));
+    assert!(c.update(&api, &cfg, Operations, NOW + 60).await.is_err());
+    assert_eq!(c.stats.through, Some(NOW - 300));
+    c.update(&api, &cfg, Operations, NOW + 120).await.unwrap();
+    assert_eq!(c.stats.successes, 3);
+    let text = metrics::render(&c.series);
+    for (class, n) in [("A", 9), ("B", 4), ("free", 5), ("unknown", 1)] {
+        assert!(
+            text.lines()
+                .any(|l| l.contains(&format!("operation_class=\"{class}\""))
+                    && l.ends_with(&format!(" {n}"))),
+            "{text}"
+        );
+    }
+    let calls = calls.lock().unwrap();
+    let query = calls[1]["query"].as_str().unwrap();
+    assert!(
+        query.contains("r2OperationsAdaptiveGroups")
+            && query.contains("datetime_lt:")
+            && !query.contains("objectName")
+    );
+    assert_eq!(calls[1]["variables"]["end"], calls[3]["variables"]["start"]);
+    assert_eq!(calls[3], calls[5]);
+    assert_eq!(calls[5]["variables"]["end"], calls[6]["variables"]["start"]);
+}
+
+#[tokio::test]
+async fn split_full_pages_atomically_and_preserve_explicit_zero() {
+    let (api, calls) = mock(vec![
+        settings(2),
+        rows(vec![bandwidth(99); 2]),
+        rows(vec![bandwidth(3)]),
+        rows(vec![json!({})]),
+        settings(2),
+        rows(vec![bandwidth(99); 2]),
+        rows(vec![bandwidth(3)]),
+        rows(vec![bandwidth(4)]),
+    ])
+    .await;
+    let mut c = Collector::default();
+    assert!(c.update(&api, &config(&[]), Bandwidth, NOW).await.is_err());
+    assert!(c.series.is_empty());
+    c.update(&api, &config(&[]), Bandwidth, NOW).await.unwrap();
+    let text = metrics::render(&c.series);
+    assert!(text.contains("upload_bytes_total{bucket=\"logs\"} 7"));
+    assert!(text.contains("download_bytes_total{bucket=\"logs\"} 0"));
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls[2]["variables"]["end"], calls[3]["variables"]["start"]);
+    assert!(calls[1]["query"].as_str().unwrap().contains("limit: 2"));
+}
+
+#[tokio::test]
+async fn unsplittable_page_fails_closed() {
+    let mut replies = vec![settings(1)];
+    replies.extend(vec![rows(vec![bandwidth(1)]); 6]);
+    let (api, _) = mock(replies).await;
+    let mut c = Collector::default();
+    let e = c
+        .update(&api, &config(&[]), Bandwidth, NOW)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("one second"));
+    assert_eq!(c.stats.through, None);
+}
+
+#[tokio::test]
+async fn latest_snapshot_per_class_and_bucket_then_expiry() {
+    let end = NOW - 300;
+    let (api, calls) = mock(vec![
+        settings(50),
+        rows(vec![
+            storage("logs", "Standard", end - 1, 4),
+            storage("logs", "Standard", end - 2, 88),
+            storage("eu_logs", "Standard", end - 3, 0),
+            storage("logs", "InfrequentAccess", end - 5, 7),
+        ]),
+        settings(50),
+        rows(vec![]),
+        settings(50),
+        rows(vec![]),
+        rows(vec![]),
+        rows(vec![]),
+    ])
+    .await;
+    let mut c = Collector::default();
+    for t in [NOW, NOW + 60] {
+        c.update(&api, &config(&[]), Storage, t).await.unwrap();
+        let text = metrics::render(&c.series);
+        assert_eq!(c.series.len(), 3);
+        assert!(text.contains("storage_bytes{bucket=\"logs\",storage_class=\"Standard\"} 4"));
+        assert!(!text.contains(" 88\n"));
+    }
+    c.update(&api, &config(&[]), Storage, NOW + 7 * 3600)
+        .await
+        .unwrap();
+    assert!(c.series.is_empty());
+    assert_eq!(c.stats.skipped, 407);
+    assert!(
+        calls.lock().unwrap()[1]["query"]
+            .as_str()
+            .unwrap()
+            .contains("storageClass")
+    );
+}
+
+#[tokio::test]
+async fn no_class_is_not_standard() {
+    let mut s = settings(10);
+    s["data"]["viewer"]["accounts"][0]["settings"]["node"]["availableFields"] = json!([]);
+    let (api, calls) = mock(vec![s, rows(vec![storage("logs", "", NOW - 350, 1)])]).await;
+    let mut c = Collector::default();
+    c.update(&api, &config(&[]), Storage, NOW).await.unwrap();
+    assert!(metrics::render(&c.series).contains("unavailable"));
+    assert!(
+        !calls.lock().unwrap()[1]["query"]
+            .as_str()
+            .unwrap()
+            .contains("storageClass")
+    );
+}
+
+#[tokio::test]
+async fn authentication_graphql_and_missing_data_fail_without_leaking_details() {
+    for reply in [
+        json!(401),
+        json!(403),
+        json!({"errors":[{"message":"private"}]}),
+        json!({"data":{"viewer":{"accounts":[]}}}),
+        response(json!({"rows":null})),
+    ] {
+        let (api, _) = mock(vec![reply]).await;
+        let mut c = Collector::default();
+        let e = c
+            .update(&api, &config(&[]), Operations, NOW)
+            .await
+            .unwrap_err();
+        assert!(!e.to_string().contains("private"));
+        assert_eq!(c.stats.requests.attempts, 1);
+        assert!(c.stats.last_success.is_none());
+    }
+}
+
+#[tokio::test]
+async fn cooldown_is_shared_across_datasets() {
+    let (api, calls) = mock(vec![json!(429), settings(10), rows(vec![])]).await;
+    let mut c = Collector::default();
+    assert!(c.update(&api, &config(&[]), Operations, NOW).await.is_err());
+    assert_eq!(c.stats.requests.limited, 1);
+    let mut other = Collector::default();
+    assert!(
+        other
+            .update(&api, &config(&[]), Storage, NOW)
+            .await
+            .is_err()
+    );
+    assert_eq!(calls.lock().unwrap().len(), 1);
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(31)).await;
+    tokio::time::resume();
+    other
+        .update(&api, &config(&[]), Storage, NOW)
+        .await
+        .unwrap();
+    assert_eq!(other.stats.through, Some(NOW - 300));
+}
+
+#[tokio::test]
+async fn transient_retries_are_bounded() {
+    let (api, _) = mock(vec![json!(503), json!("timeout"), json!(500)]).await;
+    let mut c = Collector::default();
+    assert!(c.update(&api, &config(&[]), Bandwidth, NOW).await.is_err());
+    assert_eq!(c.stats.requests.attempts, 3);
+    assert_eq!(c.stats.requests.failures, 3);
+}
+
+#[tokio::test]
+async fn http_serves_only_cache() {
+    let (tx, rx) = watch::channel(Snapshot::default());
+    let url = serve(router([
+        rx,
+        watch::channel(Snapshot::default()).1,
+        watch::channel(Snapshot::default()).1,
+    ]))
+    .await;
+    let get = |path: &str| reqwest::get(format!("{url}/{path}"));
+    assert_eq!(get("readyz").await.unwrap().status(), 503);
+    assert_eq!(get("healthz").await.unwrap().status(), 200);
+    assert!(
+        get("")
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap()
+            .contains("/metrics")
+    );
+    tx.send_modify(|s| s.stats.last_success = Some(NOW));
+    assert_eq!(get("readyz").await.unwrap().status(), 200);
+    for _ in 0..2 {
+        let text = get("metrics").await.unwrap().text().await.unwrap();
+        assert!(text.contains("# TYPE cloudflare_r2_api_requests_total counter"));
+        assert!(text.contains("# HELP cloudflare_r2_build_info"));
+        assert!(text.contains("api_requests_total{dataset=\"operations\"} 0"));
+        assert!(!text.contains("cloudflare_r2_storage_bytes"));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires explicit R2_LIVE_ACCOUNT_ID and R2_LIVE_TOKEN_FILE"]
+async fn live_cloudflare() {
+    let config = Config::try_parse_from([
+        "test",
+        "--account-id",
+        &std::env::var("R2_LIVE_ACCOUNT_ID").unwrap(),
+        "--api-token-file",
+        &std::env::var("R2_LIVE_TOKEN_FILE").unwrap(),
+    ])
+    .unwrap();
+    let api = Client::new(&config).unwrap();
+    for dataset in Dataset::ALL {
+        let mut c = Collector::default();
+        c.update(&api, &config, dataset, chrono::Utc::now().timestamp())
+            .await
+            .unwrap();
+        println!("{}: {} series keys", dataset.name(), c.series.len());
+    }
+}

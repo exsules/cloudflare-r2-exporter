@@ -1,0 +1,7 @@
+/target/
+/dist/
+/.pi/
+.env
+*.token
+*.secret
+*.tgz
