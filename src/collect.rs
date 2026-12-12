@@ -273,9 +273,9 @@ pub struct Collector {
 
 impl Collector {
     // Cursor is the first uncommitted second. Skips never advance the success watermark.
-    fn plan(&mut self, cutoff: i64, step: i64) -> Option<(i64, i64)> {
+    fn plan(&mut self, cutoff: i64, step: i64, windows: i64) -> Option<(i64, i64)> {
         let cursor = self.cursor.get_or_insert(cutoff - step);
-        let earliest = cutoff - MAX_WINDOWS * step;
+        let earliest = cutoff - windows * step;
         if *cursor < earliest {
             self.stats.skipped += ((earliest - *cursor) / step) as u64;
             *cursor = earliest;
@@ -337,7 +337,7 @@ impl Collector {
     ) -> Result<()> {
         let step = config.collect_interval;
         let cutoff = (now - config.collect_delay).div_euclid(step) * step;
-        if self.plan(cutoff, step).is_none() {
+        if self.plan(cutoff, step, MAX_WINDOWS).is_none() {
             return Ok(());
         }
         let settings = api.settings(dataset, &mut self.stats.requests).await?;
@@ -347,21 +347,19 @@ impl Collector {
                 "storage class availability changed; restart exporter"
             );
         }
+        // Count only whole aligned intervals: never truncate the first counter window.
+        let oldest = now - settings.not_older_than;
+        let retained = ((cutoff - oldest) / step).min(MAX_WINDOWS);
+        ensure!(retained > 0, "window outside dataset retention");
         for _ in 0..3 {
-            let Some((mut start, end)) = self.plan(cutoff, step) else {
+            let Some((mut start, end)) = self.plan(cutoff, step, retained) else {
                 break;
             };
             // Snapshots can appear long after their timestamp. Re-read the gauge
             // horizon, never the counter windows, so late rows can replace older ones.
             if dataset == Dataset::Storage {
-                start = (end - STORAGE_TTL)
-                    .max(now - settings.not_older_than + 1)
-                    .min(start);
+                start = (end - STORAGE_TTL).max(oldest + 1).min(start);
             }
-            ensure!(
-                now - start <= settings.not_older_than,
-                "window outside dataset retention"
-            );
             let staged = self
                 .fetch(api, config, dataset, &settings, (start, end))
                 .await?;

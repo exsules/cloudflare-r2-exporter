@@ -31,7 +31,7 @@ Except `build_info`, each has just `dataset` = `storage`, `operations` or `bandw
 | `collection_duration_seconds` | gauge | Most recent cycle elapsed time including retries |
 | `collected_windows_total` | counter | Successfully processed windows, including valid empties |
 | `collection_failures_total` | counter | Failed cycles, including local deferrals |
-| `skipped_windows_total` | counter | Intervals dropped outside catch-up horizon |
+| `skipped_windows_total` | counter | Intervals dropped beyond the catch-up or dataset retention limit |
 | `api_requests_total` | counter | HTTP attempts, including settings, retries and split pages |
 | `api_request_failures_total` | counter | Failed attempts, including invalid or partial responses |
 | `rate_limits_total` | counter | Recognized rate-limit responses, not deferred calls |

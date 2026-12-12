@@ -201,6 +201,62 @@ async fn delayed_aligned_windows_recover_without_replay() {
 }
 
 #[tokio::test]
+async fn catch_up_skips_expired_intervals_once_even_if_retry_fails() {
+    let hour = 3600;
+    let cfg = config(&["--collect-interval", "3600", "--collect-delay", "64800"]);
+    let mut limits = settings(10);
+    limits["data"]["viewer"]["accounts"][0]["settings"]["node"]["notOlderThan"] = json!(86400);
+    let (api, calls) = mock(vec![
+        limits.clone(),
+        rows(vec![bandwidth(1)]),
+        limits.clone(),
+        json!(403),
+        limits,
+        rows(vec![bandwidth(2)]),
+        rows(vec![]),
+        rows(vec![]),
+    ])
+    .await;
+    let mut c = Collector::default();
+    c.update(&api, &cfg, Bandwidth, NOW).await.unwrap();
+    let first = NOW - 18 * hour;
+    // Of 13 pending intervals only five fit inside retention, not the partial sixth.
+    let recovery = NOW + 13 * hour + 17;
+    assert!(c.update(&api, &cfg, Bandwidth, recovery).await.is_err());
+    assert_eq!(c.stats.through, Some(first));
+    assert_eq!(c.stats.skipped, 8);
+    c.update(&api, &cfg, Bandwidth, recovery).await.unwrap();
+    assert_eq!(c.stats.skipped, 8);
+    assert_eq!(c.stats.through, Some(first + 11 * hour));
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls[3], calls[5]);
+    assert_eq!(
+        calls[5]["variables"]["start"],
+        json!(jiff::Timestamp::from_second(first + 8 * hour).unwrap())
+    );
+    assert_eq!(calls[5]["variables"]["end"], calls[6]["variables"]["start"]);
+}
+
+#[tokio::test]
+async fn storage_requires_one_full_interval_in_retention() {
+    let mut limits = settings(10);
+    limits["data"]["viewer"]["accounts"][0]["settings"]["node"]["notOlderThan"] = json!(360);
+    let (api, calls) = mock(vec![limits.clone(), limits, rows(vec![])]).await;
+    let mut c = Collector::default();
+    let cfg = config(&[]);
+    assert!(c.update(&api, &cfg, Storage, NOW + 1).await.is_err());
+    assert_eq!(c.stats.through, None);
+    assert_eq!(c.stats.requests.attempts, 1);
+    c.update(&api, &cfg, Storage, NOW + 60).await.unwrap();
+    assert_eq!(c.stats.skipped, 1);
+    assert_eq!(c.stats.through, Some(NOW - 240));
+    assert_eq!(
+        calls.lock().unwrap()[2]["variables"]["start"],
+        "2027-01-15T07:55:00Z"
+    );
+}
+
+#[tokio::test]
 async fn split_full_pages_atomically_and_preserve_explicit_zero() {
     let (api, calls) = mock(vec![
         settings(2),
