@@ -1,0 +1,22 @@
+name: Bug report
+description: Report incorrect metrics, collection failures or deployment problems
+body:
+  - type: markdown
+    attributes:
+      value: Remove tokens, account IDs, bucket names and sensitive logs. Use private reporting for vulnerabilities.
+  - type: input
+    id: version
+    attributes:
+      label: Exporter version, OS and deployment method
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Steps to reproduce, expected and actual results
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized dataset health metrics, collection settings and timestamps (UTC)

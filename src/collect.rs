@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use anyhow::{Result, ensure};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::{
@@ -65,7 +65,7 @@ pub struct Snapshot {
 #[serde(rename_all = "camelCase")]
 struct Dimensions {
     bucket_name: String,
-    datetime: Option<DateTime<Utc>>,
+    datetime: Option<Timestamp>,
     storage_class: Option<String>,
     action_type: Option<String>,
     action_status: Option<String>,
@@ -142,7 +142,7 @@ pub enum Key {
 }
 #[derive(Clone)]
 pub enum Sample {
-    Gauge(DateTime<Utc>, Storage),
+    Gauge(Timestamp, Storage),
     Counts(i64, u64, u64),
 }
 pub type Series = BTreeMap<Key, Sample>;
@@ -201,7 +201,7 @@ impl Window {
                     .datetime
                     .ok_or_else(|| anyhow::anyhow!("missing snapshot time"))?;
                 ensure!(
-                    (self.start..self.end).contains(&time.timestamp()),
+                    (self.start..self.end).contains(&time.as_second()),
                     "snapshot outside requested window"
                 );
                 let class =
@@ -362,7 +362,7 @@ impl Collector {
             let mut next = staged;
             for (key, sample) in &self.series {
                 let expired = match sample {
-                    Sample::Gauge(time, _) => time.timestamp() < end - STORAGE_TTL,
+                    Sample::Gauge(time, _) => time.as_second() < end - STORAGE_TTL,
                     Sample::Counts(t, ..) => *t < end - COUNTER_TTL,
                 };
                 if !expired {
@@ -373,7 +373,7 @@ impl Collector {
             self.cursor = Some(end);
             self.stats.through = Some(end);
             self.stats.successes += 1;
-            self.stats.last_success = Some(Utc::now().timestamp());
+            self.stats.last_success = Some(Timestamp::now().as_second());
         }
         Ok(())
     }
@@ -383,7 +383,7 @@ pub async fn run(dataset: Dataset, api: Client, config: Arc<Config>, tx: watch::
     let mut collector = Collector::default();
     loop {
         let started = Instant::now();
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         let result = collector.update(&api, &config, dataset, now).await;
         collector.stats.duration = started.elapsed().as_secs_f64();
         collector.stats.success = result.is_ok();
@@ -396,7 +396,8 @@ pub async fn run(dataset: Dataset, api: Client, config: Arc<Config>, tx: watch::
             text: metrics::render(&collector.series).into(),
         });
         let step = config.collect_interval;
-        let remaining = step - (Utc::now().timestamp() - config.collect_delay).rem_euclid(step);
+        let remaining =
+            step - (Timestamp::now().as_second() - config.collect_delay).rem_euclid(step);
         sleep(Duration::from_secs(remaining as u64)).await;
     }
 }

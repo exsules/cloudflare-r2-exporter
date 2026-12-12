@@ -65,6 +65,9 @@ tests = {'evaluation_interval': '1h', 'tests': [{
     'promql_expr_test': [{'expr': queries[title, 'A'], 'eval_time': '25h',
                           'exp_samples': [{'labels': '{}', 'value': value}]} for title, value in expected.items()]
 }]}
+tests['tests'][0]['promql_expr_test'].append({
+    'expr': queries['Class A · 30-day pace', 'A'], 'eval_time': '12h', 'exp_samples': []
+})
 with tempfile.TemporaryDirectory() as work:
     path = Path(work) / 'rules.yaml'
     rules['groups'].append({'name': 'dashboard', 'rules': [

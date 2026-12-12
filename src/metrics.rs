@@ -80,7 +80,7 @@ pub fn render(series: &Series) -> String {
                 pending.with_label_values(labels).set(s.upload_count as f64);
                 snapshot
                     .with_label_values(labels)
-                    .set(time.timestamp() as f64);
+                    .set(time.as_second() as f64);
             }
             (
                 Key::Operation {

@@ -76,21 +76,34 @@ fn response(account: Value) -> Value {
     json!({"data":{"viewer":{"accounts":[account]}},"errors":null})
 }
 fn settings(limit: usize) -> Value {
-    response(
-        json!({"settings":{"node":{"enabled":true,"maxDuration":86400,"notOlderThan":2678400,"maxPageSize":limit,"availableFields":["dimensions_storageClass"]}}}),
-    )
+    response(json!({"settings":{"node":{
+        "enabled":true, "maxDuration":86400, "notOlderThan":2678400,
+        "maxPageSize":limit, "availableFields":["dimensions_storageClass"]
+    }}}))
 }
 fn rows(values: Vec<Value>) -> Value {
     response(json!({"rows":values}))
 }
 fn operation(name: &str, n: u64) -> Value {
-    json!({"dimensions":{"bucketName":"eu_logs","actionType":name,"actionStatus":"success","responseStatusCode":200},"sum":{"requests":n}})
+    json!({
+        "dimensions":{
+            "bucketName":"eu_logs", "actionType":name,
+            "actionStatus":"success", "responseStatusCode":200
+        },
+        "sum":{"requests":n}
+    })
 }
 fn bandwidth(n: u64) -> Value {
     json!({"dimensions":{"bucketName":"logs"},"sum":{"bytesUpload":n,"bytesDownload":0}})
 }
 fn storage(bucket: &str, class: &str, t: i64, n: u64) -> Value {
-    json!({"dimensions":{"bucketName":bucket,"datetime":chrono::DateTime::from_timestamp(t,0).unwrap(),"storageClass":class},"max":{"payloadSize":n,"metadataSize":1,"objectCount":2,"uploadCount":0}})
+    json!({
+        "dimensions":{
+            "bucketName":bucket, "datetime":jiff::Timestamp::from_second(t).unwrap(),
+            "storageClass":class
+        },
+        "max":{"payloadSize":n,"metadataSize":1,"objectCount":2,"uploadCount":0}
+    })
 }
 
 type Calls = Arc<Mutex<Vec<Value>>>;
@@ -135,7 +148,22 @@ const NOW: i64 = 1_800_000_000;
 
 #[tokio::test]
 async fn delayed_aligned_windows_recover_without_replay() {
-    let (api,calls)=mock(vec![settings(10),rows(vec![operation("PutObject",7)]),settings(10),json!({"data":{"viewer":{"accounts":[{"rows":[operation("PutObject",999)]}]}},"errors":[{"message":"partial"}]}),settings(10),rows(vec![operation("PutObject",2)]),rows(vec![operation("GetObject",4),operation("DeleteObject",5),operation("arbitrary",1)])]).await;
+    let mut partial = rows(vec![operation("PutObject", 999)]);
+    partial["errors"] = json!([{"message":"partial"}]);
+    let (api, calls) = mock(vec![
+        settings(10),
+        rows(vec![operation("PutObject", 7)]),
+        settings(10),
+        partial,
+        settings(10),
+        rows(vec![operation("PutObject", 2)]),
+        rows(vec![
+            operation("GetObject", 4),
+            operation("DeleteObject", 5),
+            operation("arbitrary", 1),
+        ]),
+    ])
+    .await;
     let mut c = Collector::default();
     let cfg = config(&[]);
     for t in [NOW + 17, NOW + 25, NOW - 60] {
@@ -162,6 +190,8 @@ async fn delayed_aligned_windows_recover_without_replay() {
             && query.contains("datetime_lt:")
             && !query.contains("objectName")
     );
+    assert_eq!(calls[1]["variables"]["start"], "2027-01-15T07:54:00Z");
+    assert_eq!(calls[1]["variables"]["end"], "2027-01-15T07:55:00Z");
     assert_eq!(calls[1]["variables"]["end"], calls[3]["variables"]["start"]);
     assert_eq!(calls[3], calls[5]);
     assert_eq!(calls[5]["variables"]["end"], calls[6]["variables"]["start"]);
@@ -362,9 +392,62 @@ async fn live_cloudflare() {
     let api = Client::new(&config).unwrap();
     for dataset in Dataset::ALL {
         let mut c = Collector::default();
-        c.update(&api, &config, dataset, chrono::Utc::now().timestamp())
+        c.update(&api, &config, dataset, jiff::Timestamp::now().as_second())
             .await
             .unwrap();
         println!("{}: {} series keys", dataset.name(), c.series.len());
     }
+}
+
+#[tokio::test]
+async fn error_keeps_counters_but_successful_silence_expires_them() {
+    let (api, _) = mock(vec![
+        settings(10),
+        rows(vec![bandwidth(42)]),
+        json!({"errors":[{"message":"rate limiter budget depleted"}]}),
+        settings(10),
+        rows(vec![]),
+        rows(vec![]),
+        rows(vec![]),
+    ])
+    .await;
+    let mut c = Collector::default();
+    let cfg = config(&[]);
+    c.update(&api, &cfg, Bandwidth, NOW).await.unwrap();
+    let before = metrics::render(&c.series);
+    assert!(c.update(&api, &cfg, Bandwidth, NOW + 60).await.is_err());
+    assert_eq!(c.stats.requests.limited, 1);
+    assert_eq!(before, metrics::render(&c.series));
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(300)).await;
+    tokio::time::resume();
+    c.update(&api, &cfg, Bandwidth, NOW + 90000).await.unwrap();
+    assert!(c.series.is_empty());
+}
+
+#[tokio::test]
+async fn operations_preserve_status_and_apply_local_filters() {
+    let mut denied = operation("GetObject", 5);
+    denied["dimensions"]["actionStatus"] = json!("userError");
+    denied["dimensions"]["responseStatusCode"] = json!(403);
+    let mut server = operation("PutObject", 3);
+    server["dimensions"]["actionStatus"] = json!("internalError");
+    server["dimensions"]["responseStatusCode"] = json!(503);
+    let mut excluded = operation("HeadBucket", 7);
+    excluded["dimensions"]["bucketName"] = json!("logs");
+    let (api, _) = mock(vec![settings(10), rows(vec![denied, server, excluded])]).await;
+    let mut collector = Collector::default();
+    collector
+        .update(
+            &api,
+            &config(&["--bucket-exclude", "logs"]),
+            Operations,
+            NOW,
+        )
+        .await
+        .unwrap();
+    let text = metrics::render(&collector.series);
+    assert!(text.contains("status=\"userError\",status_code=\"403\"} 5"));
+    assert!(text.contains("status=\"internalError\",status_code=\"503\"} 3"));
+    assert!(!text.contains("HeadBucket"));
 }
