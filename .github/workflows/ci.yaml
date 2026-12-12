@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends prometheus python3-yaml
-      - run: promtool check config examples/prometheus.yml
+      - run: promtool check config examples/prometheus.yaml
       - run: /usr/bin/python3 scripts/check-observability.py
   container:
     runs-on: ubuntu-24.04

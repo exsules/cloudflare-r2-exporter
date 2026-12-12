@@ -27,7 +27,7 @@ jobs:
           test -z "$(git tag --list "v$VERSION")"
   checks:
     needs: verify
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yaml
   archives:
     needs: verify
     strategy:

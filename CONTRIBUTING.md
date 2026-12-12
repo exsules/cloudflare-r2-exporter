@@ -9,7 +9,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo deny --locked check
-promtool check config examples/prometheus.yml
+promtool check config examples/prometheus.yaml
 python3 scripts/check-observability.py
 actionlint
 docker build -t r2:test .

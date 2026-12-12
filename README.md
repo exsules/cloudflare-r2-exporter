@@ -67,7 +67,7 @@ After publication the chart is also available at `oci://ghcr.io/exsules/charts/c
 
 ## 3. Scrape and visualize
 
-Add [this scrape job](examples/prometheus.yml) to Prometheus, adjusting the target for its network. A 30-second scrape interval is fine: it never changes the Cloudflare query rate. Load [example alerts](charts/cloudflare-r2-exporter/files/alerts.yaml) with `rule_files` or use the Operator integration. Match the job name and tune thresholds to your interval, delay and expected traffic.
+Add [this scrape job](examples/prometheus.yaml) to Prometheus, adjusting the target for its network. A 30-second scrape interval is fine: it never changes the Cloudflare query rate. Load [example alerts](charts/cloudflare-r2-exporter/files/alerts.yaml) with `rule_files` or use the Operator integration. Match the job name and tune thresholds to your interval, delay and expected traffic.
 
 In Grafana choose **Dashboards → New → Import**, upload [cloudflare-r2.json](charts/cloudflare-r2-exporter/files/cloudflare-r2.json), then select the Prometheus datasource, job and instance. Use a rate window several times the collection interval. Storage class affects storage panels, not requests. Cost scenarios intentionally ignore dashboard bucket/class selections. Check **Exporter health** first: flat counters can mean stale data. No data is not zero.
 
