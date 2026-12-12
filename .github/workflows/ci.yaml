@@ -15,13 +15,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check Conventional Commit merge title
+          fetch-depth: 0
+      - name: Check Conventional Commit PR title and commit subjects
         if: github.event_name == 'pull_request'
+        shell: bash
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          pattern='^(feat|fix|perf|refactor|docs|test|ci|build|chore|style|revert)(\([^)]+\))?!?: .+'
+          pattern='^(feat|fix|perf|refactor|docs|test|ci|build|chore|style|revert)(\([^)]+\))?!?: [^[:space:]].*'
           [[ "$TITLE" =~ $pattern ]] || { echo 'Use a Conventional Commit PR title'; exit 1; }
+          # Check the PR commits, not GitHub's synthetic merge commit or the message bodies.
+          git log -z --format='%H %B' "$BASE_SHA..$HEAD_SHA" | while IFS= read -r -d '' commit; do
+            message=${commit#* }
+            [[ "${message%%$'\n'*}" =~ $pattern ]] || { echo "Invalid Conventional Commit subject: ${commit%% *}"; exit 1; }
+          done
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings

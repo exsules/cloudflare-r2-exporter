@@ -27,4 +27,11 @@ cargo test --locked live_cloudflare -- --ignored --nocapture
 
 This queries settings and one delayed window per dataset; empty results are valid and do not prove row compatibility. See [live checks](docs/releasing.md).
 
-Use small reviewable PRs and [Conventional Commits](https://www.conventionalcommits.org/) for merge titles such as `fix(collector): reject incomplete responses` or `feat(metrics): expose snapshot age`. Use `!` for breaking changes. Squash local JJ task revisions into an appropriate conventional merge commit on GitHub. Include tests and update metric, dashboard, alert and chart documentation together. Contributions are licensed under Apache-2.0.
+## Pull requests and merging
+
+Keep PRs small and reviewable. CI checks the PR title and the first line of every commit against [Conventional Commits](https://www.conventionalcommits.org/), for example `fix(collector): reject incomplete responses` or `feat(metrics)!: rename snapshot age`. Use `!` for breaking changes. Clean up fixups and replace local JJ task descriptions before pushing.
+
+- **Rebase and merge** when commits are independently useful. Each subject reaches `main` and informs `release-plz`.
+- **Squash and merge** when the PR is one logical change. Keep the conventional PR title as the squash subject and make sure it describes the overall release impact.
+
+Include tests and update metric, dashboard, alert and chart documentation together. Contributions are licensed under Apache-2.0.
