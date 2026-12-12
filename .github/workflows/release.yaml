@@ -56,6 +56,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       IMAGE: ghcr.io/exsules/cloudflare-r2-exporter
+      CHART: ghcr.io/exsules/charts/cloudflare-r2-exporter
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,6 +70,7 @@ jobs:
         run: |
           helm package charts/cloudflare-r2-exporter --version "$VERSION" --app-version "$VERSION" --destination dist
           cd dist
+          test -s "${CHART##*/}-$VERSION.tgz"
           for platform in linux-amd64 linux-arm64 macos-amd64 macos-arm64; do
             test -s "cloudflare-r2-exporter-v$VERSION-$platform.tar.gz"
           done
@@ -83,13 +85,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check release and registry tags, then reserve the version once
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/check-release.py
+          # Create only, never update. A failed publish permanently consumes the version.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: image
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ env.IMAGE }}:${{ inputs.version }}
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
           labels: |
             org.opencontainers.image.version=${{ inputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -104,8 +114,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          helm push "dist/cloudflare-r2-exporter-$VERSION.tgz" oci://ghcr.io/exsules/charts
-      - name: Create tag and release with notes
+          helm push "dist/${CHART##*/}-$VERSION.tgz" "oci://${CHART%/*}"
+      - name: Create release for the reserved tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes dist/*
+        run: gh release create "v$VERSION" --verify-tag --title "v$VERSION" --generate-notes dist/*
