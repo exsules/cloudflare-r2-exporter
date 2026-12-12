@@ -10,10 +10,10 @@ publish = false
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 fastrand = "2"
 httpdate = "1"
+jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 prometheus = { version = "0.14", default-features = false, features = ["process"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }

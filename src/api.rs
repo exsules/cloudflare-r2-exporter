@@ -5,7 +5,7 @@ use std::{
 };
 
 use anyhow::{Result, ensure};
-use chrono::{DateTime, SecondsFormat};
+use jiff::Timestamp;
 use reqwest::{
     StatusCode,
     header::{AUTHORIZATION, HeaderMap, RETRY_AFTER},
@@ -233,7 +233,10 @@ impl Client {
 
     pub async fn settings(&self, dataset: Dataset, stats: &mut Requests) -> Result<Settings> {
         let query = format!(
-            "query Settings($account: string!) {{ viewer {{ accounts(filter: {{accountTag: $account}}) {{ settings {{ node: {} {{ enabled maxPageSize maxDuration notOlderThan availableFields }} }} }} }} }}",
+            r#"query Settings($account: string!) {{
+              viewer {{ accounts(filter: {{accountTag: $account}}) {{
+                settings {{ node: {} {{ enabled maxPageSize maxDuration notOlderThan availableFields }} }}
+              }} }} }}"#,
             dataset.node()
         );
         let mut account = self
@@ -291,12 +294,14 @@ impl Client {
             settings.limit(),
             fields
         );
-        let timestamp = |t| {
-            DateTime::from_timestamp(t, 0)
-                .unwrap()
-                .to_rfc3339_opts(SecondsFormat::Secs, true)
-        };
-        let mut account=self.request(stats,json!({"query":query,"variables":{"account":self.account,"start":timestamp(start),"end":timestamp(end)}})).await?;
+        let variables = json!({
+            "account":self.account,
+            "start":Timestamp::from_second(start)?,
+            "end":Timestamp::from_second(end)?,
+        });
+        let mut account = self
+            .request(stats, json!({"query":query,"variables":variables}))
+            .await?;
         match account.get_mut("rows").map(Value::take) {
             Some(Value::Array(rows)) => Ok(rows),
             _ => {
@@ -304,5 +309,32 @@ impl Client {
                 anyhow::bail!("missing dataset rows")
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn request_budget_and_longest_retry_after_win() {
+        let mut budget = Budget::default();
+        for _ in 0..270 {
+            budget.reserve().unwrap();
+        }
+        assert!(budget.reserve().is_err());
+        tokio::time::advance(Duration::from_secs(300)).await;
+        budget.reserve().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            RETRY_AFTER,
+            "Thu, 01 Jan 1970 00:01:00 GMT".parse().unwrap(),
+        );
+        budget.defer(retry_after(&headers, SystemTime::UNIX_EPOCH).unwrap());
+        budget.defer(Duration::from_secs(5));
+        tokio::time::advance(Duration::from_secs(59)).await;
+        assert!(budget.reserve().is_err());
+        tokio::time::advance(Duration::from_secs(1)).await;
+        budget.reserve().unwrap();
     }
 }

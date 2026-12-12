@@ -1,0 +1,13 @@
+name: Feature request
+description: Suggest an improvement to R2 monitoring
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you solving?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed solution, alternatives and relevant Cloudflare documentation
